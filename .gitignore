@@ -1,0 +1,33 @@
+# Secrets and site-specific config - only .env.example is public
+.env
+.env.*
+!.env.example
+
+# Private notes and per-instance files of whoever runs this
+local/
+
+# Runtime files written next to the scripts
+eink/.screen.png*
+eink/.weather.json
+eink/.geocode.json
+eink/.cpu.json
+eink/.panel.lock
+eink/.lgd-nfy*
+*.log
+*.csv
+battery_runtime.txt
+
+# Never commit keys or disk images
+.ssh/
+id_rsa*
+id_ed25519*
+id_ecdsa*
+*.pem
+*.key
+authorized_keys
+known_hosts
+*.img
+*.img.*
+
+__pycache__/
+*.pyc
