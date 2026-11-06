@@ -47,6 +47,15 @@ STRINGS = {
         "bad_origin": "origin not allowed",
         "busy": "an action is already running",
         "update_available": "{latest} available",
+        "update": "Update NetAlertX",
+        "confirm_update": "Update NetAlertX to the new release? It stops for a few minutes; if it "
+                          "doesn't start on the new one, it goes back. Keep the hub on the same "
+                          "release or newer.",
+        "updating": "updating NetAlertX… (several minutes on a Zero W)",
+        "update_ok": "NetAlertX updated",
+        "update_failed": "the update failed; NetAlertX stays on the previous release "
+                         "(see ~/satellite-web.log)",
+        "no_update": "no newer release to install",
         # battery summary (ups/log_battery.py)
         "bat_start": "On battery since {when} ({percent}%, {volts} V)",
         "bat_last": "Last reading       {when} ({percent}%, {volts} V)",
@@ -94,6 +103,15 @@ STRINGS = {
         "bad_origin": "origen no permitido",
         "busy": "ya hay una orden en curso",
         "update_available": "{latest} disponible",
+        "update": "Actualizar NetAlertX",
+        "confirm_update": "¿Actualizar NetAlertX a la nueva versión? Se detiene unos minutos; si no "
+                          "arranca con la nueva, vuelve a la anterior. Mantené el hub en la misma "
+                          "versión o una más nueva.",
+        "updating": "actualizando NetAlertX… (varios minutos en una Zero W)",
+        "update_ok": "NetAlertX actualizado",
+        "update_failed": "la actualización falló; NetAlertX sigue en la versión anterior "
+                         "(ver ~/satellite-web.log)",
+        "no_update": "no hay una versión más nueva para instalar",
         "bat_start": "Sesión a batería desde {when} ({percent}%, {volts} V)",
         "bat_last": "Última lectura          {when} ({percent}%, {volts} V)",
         "bat_time": "Tiempo a batería: {duration}  ({reads} lecturas, carga CPU media {load:.2f})",

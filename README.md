@@ -118,8 +118,9 @@ Re-run it after any `.env` change.
 
 ### Updating NetAlertX
 
-The web page (section 8) shows the installed release and flags a newer one.
-To update, on the Pi:
+The web page (section 8) shows the installed release, flags a newer one and
+has an **Update NetAlertX** button for it (see there). By hand, or to also
+pick up new apt/pip dependencies, on the Pi:
 
 ```bash
 cd ~/netalertx_rpi0_satellite
@@ -285,7 +286,22 @@ the WIFICANARY/SYNC results stay those of their last scheduled run.
 Next to the buttons it shows the installed NetAlertX release, highlighted with
 the newer one when GitHub has it (checked every 6 h in the background; the
 installed release comes straight from `/app`'s git, so a manual checkout shows
-up too). Updating is manual: see [Updating NetAlertX](#updating-netalertx).
+up too), and then an **Update NetAlertX** button. It runs
+`/usr/local/sbin/satellite-update-netalertx` (a root-owned copy of
+`web/update-netalertx.sh`) with that release, which:
+
+- stops NetAlertX, copies `/data/db/app.db` to `app.db.before-<tag>` (only the
+  newest copy is kept), fetches and checks out the tag;
+- starts NetAlertX and checks it stays up; if it doesn't, or any step fails,
+  it goes back to the previous release and database;
+- only moves forward (never to an older tag), and the browser can't choose the
+  version: the server uses the latest release it fetched itself;
+- doesn't touch apt or the venv: if the new release's `requirements.txt`
+  changed, the log says so (see [More plugins](#more-plugins)).
+
+It takes several minutes on a Zero W; the page shows when it finishes. Keep the
+hub on the same release or newer. Re-run `install-web.sh` after pulling a new
+version of the update script, so the root-owned copy follows.
 
 ```bash
 cd ~/netalertx_rpi0_satellite/web && sudo ./install-web.sh
@@ -296,7 +312,8 @@ cd ~/netalertx_rpi0_satellite/web && sudo ./install-web.sh
   power it off through someone's browser.
 - Runs as `SATELLITE_USER` with `CAP_NET_BIND_SERVICE` for port 80.
   `/etc/sudoers.d/satellite-web` allows only `systemctl poweroff`,
-  `systemctl reboot` and `touch /run/satellite-shutdown`, without a password.
+  `systemctl reboot`, `touch /run/satellite-shutdown` and the update script,
+  without a password.
 - Every button press is logged with each step's exit code to
   `~/satellite-web.log` (fsync'd, since by default the journal doesn't survive the poweroff).
 - The e-ink script runs from `eink/`: `lgpio` creates its `.lgd-nfy*` pipe in the

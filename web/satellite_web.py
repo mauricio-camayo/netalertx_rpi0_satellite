@@ -2,7 +2,7 @@
 """
 Tiny web UI for the satellite, like pwnagotchi's: shows what the e-ink is
 displaying right now plus Refresh / Reboot / Power off buttons, at http://<hostname>.local/,
-and the installed NetAlertX version, flagged when a newer release is out.
+and the installed NetAlertX version, with an Update button when a newer release is out.
 
 Stdlib only (the Zero W is slow enough already). The image is the copy that
 eink/status_screen.py saves on every panel refresh (eink/.screen.png). The page
@@ -14,8 +14,10 @@ No login (LAN-only, by choice). POSTs must come from the page itself
 poweroff from someone's browser.
 
 Runs as SATELLITE_USER (satellite-web.service, with CAP_NET_BIND_SERVICE for
-port 80); poweroff/reboot go through the narrow sudoers rule that
-web/install-web.sh writes.
+port 80); poweroff/reboot and the update go through the narrow sudoers rule
+that web/install-web.sh writes. The update runs a root-owned copy of
+web/update-netalertx.sh, always with the latest release tag this server
+fetched itself; the browser can't choose a version.
 """
 
 import html
@@ -53,6 +55,8 @@ NETALERTX_APP = "/app"
 LATEST_RELEASE_URL = "https://api.github.com/repos/netalertx/NetAlertX/releases/latest"
 RELEASE_CHECK_S = 6 * 3600  # GitHub allows 60 unauthenticated calls/hour; this needs 4/day
 RELEASE_RETRY_S = 30 * 60   # after a failed check (offline, rate-limited)
+UPDATER = "/usr/local/sbin/satellite-update-netalertx"  # installed by install-web.sh
+UPDATE_TIMEOUT_S = 30 * 60  # git fetch + a slow first start on the Zero W
 
 PORT = int(cfg.get("SATELLITE_WEB_PORT", "80"))
 NODE_NAME = cfg.get("NODE_NAME", socket.gethostname())
@@ -77,6 +81,7 @@ PAGE_TEMPLATE = string.Template("""<!doctype html>
  .buttons { align-items: center; flex-wrap: wrap; justify-content: center; }
  #ver { color: #aaa; font-size: .85rem; }
  #ver.update { color: #000; background: #6cf; padding: 4px 8px; border-radius: 4px; }
+ #update { background: #369; color: #fff; }
  small { color: #aaa; }
 </style></head><body>
 <h3>$node</h3>
@@ -87,6 +92,7 @@ PAGE_TEMPLATE = string.Template("""<!doctype html>
  <button id="reboot" onclick="act('reboot', T.confirm_reboot)">$reboot</button>
  <button id="off" onclick="act('shutdown', T.confirm_shutdown)">$shutdown</button>
  <span id="ver"></span>
+ <button id="update" onclick="update()" hidden>$update</button>
 </div>
 <small id="msg"></small>
 <script>
@@ -112,16 +118,32 @@ async function poll() {
   }
 }
 poll(); setInterval(poll, $poll_ms);
+let updating = false;
 async function version() {
   try {
     const v = await (await fetch('/version', {cache: 'no-store'})).json();
-    const el = document.getElementById('ver');
-    if (!v.installed) return;
-    el.textContent = 'NetAlertX ' + v.installed + (v.update ? ' → ' + T.update_available.replace('{latest}', v.latest) : '');
-    el.className = v.update ? 'update' : '';
+    const el = document.getElementById('ver'), btn = document.getElementById('update');
+    if (v.installed) {
+      el.textContent = 'NetAlertX ' + v.installed + (v.update ? ' → ' + T.update_available.replace('{latest}', v.latest) : '');
+      el.className = v.update ? 'update' : '';
+    }
+    btn.hidden = !v.update || v.updating;
+    if (v.updating) document.getElementById('msg').textContent = T.updating;
+    else if (updating) document.getElementById('msg').textContent = v.last_update.ok ? T.update_ok : T.update_failed;
+    updating = v.updating;
   } catch (e) {}  // offline: poll() already says so
+  setTimeout(version, updating ? 15000 : 30 * 60 * 1000);
 }
-version(); setInterval(version, 30 * 60 * 1000);
+version();
+async function update() {
+  if (!confirm(T.confirm_update)) return;
+  const msg = document.getElementById('msg');
+  try {
+    const r = await fetch('/update', {method: 'POST'});
+    msg.textContent = await r.text();
+    if (r.ok) { updating = true; document.getElementById('update').hidden = true; setTimeout(version, 15000); }
+  } catch (e) { msg.textContent = T.offline; }
+}
 async function refresh() {
   const btn = document.getElementById('refresh'), msg = document.getElementById('msg');
   btn.disabled = true;
@@ -144,9 +166,9 @@ async function act(what, question) {
 </script></body></html>
 """)
 JS_KEYS = ("confirm_reboot", "confirm_shutdown", "screen_age", "no_image", "offline", "no_reply",
-           "update_available")
+           "update_available", "confirm_update", "updating", "update_ok", "update_failed")
 PAGE = PAGE_TEMPLATE.substitute(
-    {k: html.escape(T[k]) for k in ("lang", "title", "screen_alt", "loading", "refresh", "reboot", "shutdown")},
+    {k: html.escape(T[k]) for k in ("lang", "title", "screen_alt", "loading", "refresh", "reboot", "shutdown", "update")},
     node=html.escape(NODE_NAME),
     poll_ms=POLL_S * 1000,
     # JSON is valid JS; escape "</" so no string can close the <script> tag
@@ -206,13 +228,20 @@ class LatestRelease:
                 time.sleep(RELEASE_RETRY_S)
 
 
+class Update:
+    """State of the Update button's run, for /version."""
+    running = False
+    last = {}  # {'tag', 'ok', 'at'} of the last run since this server started
+
+
 def version_status():
-    """{'installed', 'latest', 'update'} for the page; update only when both
-    are proper tags and latest is newer."""
+    """{'installed', 'latest', 'update', 'updating', 'last_update'} for the
+    page; update only when both are proper tags and latest is newer."""
     installed, latest = installed_version(), LatestRelease.tag
     have, newest = version_key(installed), version_key(latest)
     return {"installed": installed, "latest": latest,
-            "update": bool(have and newest and newest > have)}
+            "update": bool(have and newest and newest > have),
+            "updating": Update.running, "last_update": Update.last}
 
 
 def screen_mtime():
@@ -261,6 +290,28 @@ def power(action, client):
         run_logged("poweroff", ["sudo", "-n", "/usr/bin/systemctl", "poweroff"])
     else:
         run_logged("reboot", ["sudo", "-n", "/usr/bin/systemctl", "reboot"])
+
+
+def update(tag, client):
+    """Run the root-owned updater for tag; its output (steps, and the reason
+    and rollback when it fails) goes to ACTION_LOG."""
+    log_action(f"NetAlertX update to {tag} requested from {client}")
+    ok = False
+    try:
+        r = subprocess.run(["sudo", "-n", UPDATER, tag], capture_output=True, text=True,
+                           timeout=UPDATE_TIMEOUT_S, check=False)
+        ok = r.returncode == 0
+        log_action(f"  update: rc={r.returncode}")
+        output = (r.stdout + r.stderr).strip()
+        if output:
+            log_action("    " + output.replace("\n", "\n    "))
+    except (OSError, subprocess.SubprocessError) as e:
+        log_action(f"  update: failed to run: {e}")
+    finally:
+        _installed["head_mtime"] = None  # re-read the version even if HEAD's mtime didn't move
+        Update.last = {"tag": tag, "ok": ok, "at": int(time.time())}
+        Update.running = False
+        Handler.busy.release()
 
 
 def refresh(client):
@@ -312,12 +363,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         action = urlsplit(self.path).path.strip("/")
-        if action not in ("refresh", "shutdown", "reboot"):
+        if action not in ("refresh", "shutdown", "reboot", "update"):
             self.send(404, T["not_found"])
         elif not self.same_origin():
             self.send(403, T["bad_origin"])
         elif not self.busy.acquire(blocking=False):
             self.send(409, T["busy"])
+        elif action == "update":
+            status = version_status()
+            if not status["update"]:
+                self.busy.release()
+                self.send(409, T["no_update"])
+            else:
+                Update.running = True
+                threading.Thread(target=update, args=(status["latest"], self.client_address[0]),
+                                 daemon=True).start()
+                self.send(200, T["updating"])
         elif action == "refresh":
             threading.Thread(target=refresh, args=(self.client_address[0],), daemon=True).start()
             self.send(200, T["refreshing"])
