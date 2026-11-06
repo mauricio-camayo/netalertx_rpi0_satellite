@@ -333,7 +333,9 @@ cd ~/netalertx_rpi0_satellite/web && sudo ./install-web.sh
 - [NetAlertX](https://github.com/netalertx/NetAlertX); `nginx-netalertx.conf`
   is adapted from its nginx template.
 - Weather icons: [Meteocons](https://www.alessioatzeni.com/meteocons/) by
-  Alessio Atzeni, converted to PNG with `eink/tools/gen_meteocons_png.py`.
+  Alessio Atzeni, from Adafruit's MIT-licensed 24 pt GFX font conversion
+  (`meteocons24pt7b.h`, by Dan Cogliano), turned into PNGs with
+  `eink/tools/gen_meteocons_png.py`.
 - Weather data: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
 
 ## License
