@@ -11,7 +11,7 @@ signs of intrusion or attacks, and reports it all to NetAlertX, which already
 does a great job with it.
 
 In short, it's a WiFi probe for when the main NetAlertX host (the **hub**) has
-no WiFi or sits out of range. The pwnagotchi's Pi Zero W runs a full, lean
+no WiFi or sits out of range. The Pi Zero W runs a full, lean
 NetAlertX **natively (no Docker)** with `ARPSCAN` (presence) + `WIFICANARY`
 (rogue APs), and the `SYNC` plugin pushes devices and detections to the hub.
 
@@ -298,6 +298,10 @@ up too), and then an **Update NetAlertX** button. It runs
   version: the server uses the latest release it fetched itself;
 - doesn't touch apt or the venv: if the new release's `requirements.txt`
   changed, the log says so (see [More plugins](#more-plugins)).
+
+> **Not tested on real hardware yet.** The update script has only been run
+> against mocked `git`, `systemctl` and `sudo`, not on a Pi. Keep a backup of
+> `/data` (or of the SD card) before using it, and please report how it goes.
 
 It takes several minutes on a Zero W; the page shows when it finishes. Keep the
 hub on the same release or newer. Re-run `install-web.sh` after pulling a new
